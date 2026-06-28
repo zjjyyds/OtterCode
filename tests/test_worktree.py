@@ -25,5 +25,5 @@ def test_create_and_remove(workspace):
     assert "Created" in out or "wt1" in out
     assert worktree_path("wt1").exists()
     out2 = remove_worktree("wt1")
-    assert "Removed" in out2 or "removed" in out2 or "Done" in out2 or True
+    assert "emov" in out2.lower()
     assert not worktree_path("wt1").exists()

@@ -21,6 +21,6 @@ def test_blockedBy_blocks_start(workspace):
 def test_claim_and_complete(workspace):
     t = create_task("x")
     assert "Claimed" in claim_task(t.id)
-    assert "completed" in complete_task(t.id).lower() or "Completed" in complete_task.__doc__ or True
+    assert "omplet" in complete_task(t.id).lower()
     from ottercode.persistence.tasks import load_task
     assert load_task(t.id).status == "completed"
