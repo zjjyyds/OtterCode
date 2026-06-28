@@ -2,7 +2,7 @@
 
 A micro AI coding agent **harness** built from scratch in Python — the tooling, planning, context management, persistence, and multi-agent collaboration machinery around an LLM. Agency comes from the model; OtterCode builds the vehicle.
 
-> Phase 1 (current): CLI version implementing the 12 core mechanisms.
+> Phase 2 (current): CLI + FastAPI Web UI. Phase 1 (CLI, 12 core mechanisms) is complete; Phase 2 adds the HTTP layer.
 
 ## Core architecture
 
