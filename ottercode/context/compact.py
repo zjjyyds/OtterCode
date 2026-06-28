@@ -44,10 +44,25 @@ def snip_compact(messages, max_messages=50) -> list:
         return list(messages)
     head = 3
     tail = max_messages - head - 1
-    snipped = len(messages) - head - tail
-    return (list(messages[:head]) +
+    head_end = head
+    tail_start = len(messages) - tail
+    # Tail side: if the tail begins with an orphan tool_result whose matching
+    # tool_use was discarded into the snipped middle, walk left so the pair's
+    # origin (the tool_use-bearing assistant turn) is kept in the tail. A run of
+    # consecutive tool_result messages from one assistant turn is handled by
+    # decrementing past all of them before landing on the tool_use.
+    while tail_start > head_end and _is_tool_result_message(messages[tail_start]):
+        tail_start -= 1
+    # After the loop the tool_use-bearing assistant turn (if any) sits at
+    # tail_start and is therefore included in the tail; nothing more to do.
+    # Head side: if the head ends with an assistant tool_use whose tool_result
+    # would be snipped, drop that orphaned tool_use into the snipped region too.
+    if head_end > 1 and _has_tool_use(messages[head_end - 1]):
+        head_end -= 1
+    snipped = tail_start - head_end
+    return (list(messages[:head_end]) +
             [{"role": "user", "content": f"[snipped {snipped} messages]"}] +
-            list(messages[-tail:]))
+            list(messages[tail_start:]))
 
 
 def micro_compact(messages, keep_recent=KEEP_RECENT) -> list:
