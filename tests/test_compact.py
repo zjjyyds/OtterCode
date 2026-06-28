@@ -72,7 +72,8 @@ def test_snip_compact_preserves_tool_pairs():
     assert not _is_tool_result_message(out[marker_idx + 1]), (
         "tail starts with an orphan tool_result whose tool_use was snipped")
 
-    # Every tool_result in the output must have a preceding matching tool_use.
+    # Forward scan: every tool_result must have a preceding tool_use, and
+    # every tool_use must have a following tool_result.
     seen_tool_uses = set()
     for m in out:
         content = m.get("content")
@@ -84,5 +85,55 @@ def test_snip_compact_preserves_tool_pairs():
             if b.get("type") == "tool_use":
                 seen_tool_uses.add(b.get("id"))
             elif b.get("type") == "tool_result":
-                assert b.get("tool_use_id") in seen_tool_uses, (
+                tid = b.get("tool_use_id")
+                assert tid in seen_tool_uses, (
                     "tool_result without a preceding matching tool_use")
+                seen_tool_uses.discard(tid)
+    # Every tool_use we saw got matched (the symmetric check).
+    assert not seen_tool_uses, (
+        "tool_use(s) without a following matching tool_result")
+
+
+def test_snip_compact_preserves_head_side_tool_use():
+    # The head's last message (index 2 = head_end - 1) is an assistant turn
+    # containing a tool_use block, and its matching tool_result user turn sits
+    # in the region that the naive snip would discard (the middle). The head-side
+    # fix in snip_compact must drop the orphaned tool_use from the head to avoid
+    # a dangling tool_use at the snip boundary.
+    msgs = [
+        # head (indices 0-1: plain messages)
+        {"role": "user", "content": "msg 0"},
+        {"role": "assistant", "content": "msg 1"},
+        # index 2: tool_use -- last head message under naive slice (head_end = 3)
+        {"role": "assistant", "content": [
+            {"type": "tool_use", "id": "head-tool", "name": "bash", "input": {}}]},
+        # index 3: tool_result -- would be snipped, orphaning the tool_use
+        {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "head-tool", "content": "result"}]},
+        # remaining to exceed max_messages (total = 12, max_messages = 10)
+    ]
+    for i in range(4, 12):
+        msgs.append({"role": "user", "content": f"msg {i}"})
+
+    out = snip_compact(msgs, max_messages=10)
+
+    # Symmetric invariant: every tool_use must have a following matching
+    # tool_result. Scan forward tracking unmatched tool_uses.
+    unmatched = set()
+    for m in out:
+        content = m.get("content")
+        if not isinstance(content, list):
+            continue
+        for b in content:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use":
+                unmatched.add(b.get("id"))
+            elif b.get("type") == "tool_result":
+                tid = b.get("tool_use_id")
+                assert tid in unmatched, (
+                    "tool_result without a preceding matching tool_use")
+                unmatched.discard(tid)
+    # After scanning, no tool_use should remain unmatched.
+    assert not unmatched, (
+        f"tool_use(s) without following tool_result: {unmatched}")
