@@ -12,10 +12,13 @@ dependencies = [
     "openai>=1.40",
     "python-dotenv>=1.0",
     "pyyaml>=6.0",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+    "sse-starlette>=2.1",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "httpx>=0.27"]
 
 [project.scripts]
 ottercode = "ottercode.cli.app:main"
