@@ -42,6 +42,8 @@ messages[] ──> LLMClient ──> response
 | Autonomous task board | `team/board.py` | s17 Autonomous Agents |
 | Worktree isolation | `team/worktree.py` | s18 Worktree Isolation |
 
+> Note: the background task runner (`persistence/background.py`) is implemented and unit-tested; wiring it into the live agent loop (so slow bash commands are auto-backgrounded) is planned for Phase 2.
+
 ## Quick start
 
 ```sh
