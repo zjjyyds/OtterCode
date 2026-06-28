@@ -1,6 +1,5 @@
 from __future__ import annotations
 import json
-from pathlib import Path
 from ottercode.core.tools import ToolSpec, ToolResult
 from ottercode.paths import workdir
 
