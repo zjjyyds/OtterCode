@@ -81,3 +81,23 @@ def test_session_manager_honors_env_loaded_config(monkeypatch):
     s = mgr.get(sid)
     assert isinstance(s.loop.client, OpenAILLM)
     assert s.loop.client.model == "glm-4.6"
+
+
+def test_send_emits_error_event_on_loop_failure(monkeypatch):
+    """An exception from the loop must surface as an 'error' event (and NOT a
+    'done' event) so the SSE stream ends cleanly instead of silently
+    truncating after a 200 has been sent."""
+    class RaisingClient:
+        def create(self, messages, system, tools):
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr("ottercode.llm.registry.make_client",
+                        lambda c: RaisingClient())
+    mgr = SessionManager()
+    sid = mgr.create(Config(llm_backend="anthropic", model="m"))
+    s = mgr.get(sid)
+    events = s.send("anything")
+    types = [e.type for e in events]
+    assert types[-1] == "error"
+    assert "done" not in types
+    assert events[-1].data["message"] == "boom"

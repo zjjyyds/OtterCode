@@ -68,17 +68,25 @@ class Session:
         post_turn immediately after appending the assistant turn and BEFORE
         dispatching tools/appending the tool_results user message -- so a
         post_turn hook can never observe the tool_results turn.
+
+        On loop failure an 'error' event is emitted and the stream ends there
+        (no 'done'), so an exception after a 200 has been sent surfaces as a
+        clean error event instead of a silently truncated stream.
         """
         self.messages.append({"role": "user", "content": user_text})
         start = len(self.messages)  # turns appended during THIS send
-        self.loop.run(self.messages)
-        for msg in self.messages[start:]:
-            if msg.get("role") == "assistant":
-                self.queue.put(Event("assistant", _extract_assistant_from_msg(msg)))
-            elif msg.get("role") == "user":
-                results = _extract_tool_results_from_msg(msg)
-                if results:
-                    self.queue.put(Event("tool_results", {"results": results}))
+        try:
+            self.loop.run(self.messages)
+            for msg in self.messages[start:]:
+                if msg.get("role") == "assistant":
+                    self.queue.put(Event("assistant", _extract_assistant_from_msg(msg)))
+                elif msg.get("role") == "user":
+                    results = _extract_tool_results_from_msg(msg)
+                    if results:
+                        self.queue.put(Event("tool_results", {"results": results}))
+        except Exception as e:
+            self.queue.put(Event("error", {"message": str(e)}))
+            return self.queue.drain()
         self.queue.put(Event("done", {}))
         return self.queue.drain()
 
