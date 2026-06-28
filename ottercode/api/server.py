@@ -13,8 +13,20 @@ class MessageIn(BaseModel):
 
 
 def create_app() -> FastAPI:
+    from pathlib import Path
+    from fastapi.staticfiles import StaticFiles
+    from fastapi.responses import FileResponse
+
     app = FastAPI(title="OtterCode API")
     manager = SessionManager()
+
+    web_dir = Path(__file__).resolve().parent.parent.parent / "web"
+    if web_dir.is_dir():
+        app.mount("/static", StaticFiles(directory=str(web_dir)), name="static")
+
+        @app.get("/")
+        def index():
+            return FileResponse(str(web_dir / "index.html"))
 
     @app.post("/sessions")
     def create_session():

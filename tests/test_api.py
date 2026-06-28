@@ -60,6 +60,19 @@ def test_unknown_session_returns_404(monkeypatch):
     asyncio.run(run())
 
 
+def test_index_page_served(monkeypatch):
+    import asyncio
+    async def run():
+        async with _client(monkeypatch, []) as c:
+            r = await c.get("/")
+            assert r.status_code == 200
+            assert "<html" in r.text.lower()
+            r2 = await c.get("/static/app.js")
+            assert r2.status_code == 200
+            assert "ensureSession" in r2.text
+    asyncio.run(run())
+
+
 def test_tasks_endpoint(monkeypatch, workspace):
     from ottercode.persistence.tasks import create_task
     t = create_task("do thing", "desc")
