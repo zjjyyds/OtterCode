@@ -1,5 +1,4 @@
 from __future__ import annotations
-import json
 import httpx
 from ottercode.api.server import create_app
 from ottercode.llm.base import Response, Block
