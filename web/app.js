@@ -24,39 +24,44 @@ async function sendMessage() {
   const content = input.value.trim();
   if (!content) return;
   input.value = "";
-  addMsg("user", content);
-  const sid = await ensureSession();
-  // Use fetch + ReadableStream to consume the SSE response.
-  const resp = await fetch(`/sessions/${sid}/messages`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content }),
-  });
-  const reader = resp.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let idx;
-    while ((idx = buffer.indexOf("\n\n")) !== -1) {
-      const chunk = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      const line = chunk.split("\n").find(l => l.startsWith("data:"));
-      if (!line) continue;
-      const evt = JSON.parse(line.slice(5).trim());
-      if (evt.type === "assistant") {
-        if (evt.data.text) addMsg("assistant", evt.data.text);
-        for (const tc of evt.data.tool_calls || [])
-          addMsg("tool", `→ ${tc.name}(${JSON.stringify(tc.input)})`);
-      } else if (evt.type === "tool_results") {
-        for (const r of evt.data.results)
-          addMsg("tool", `← ${r.content}`);
+  try {
+    addMsg("user", content);
+    const sid = await ensureSession();
+    // Use fetch + ReadableStream to consume the SSE response.
+    const resp = await fetch(`/sessions/${sid}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content }),
+    });
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf("\n\n")) !== -1) {
+        const chunk = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        const line = chunk.split("\n").find(l => l.startsWith("data:"));
+        if (!line) continue;
+        const evt = JSON.parse(line.slice(5).trim());
+        if (evt.type === "assistant") {
+          if (evt.data.text) addMsg("assistant", evt.data.text);
+          for (const tc of evt.data.tool_calls || [])
+            addMsg("tool", `→ ${tc.name}(${JSON.stringify(tc.input)})`);
+        } else if (evt.type === "tool_results") {
+          for (const r of evt.data.results)
+            addMsg("tool", `← ${r.content}`);
+        }
       }
     }
+  } catch (e) {
+    addMsg("assistant", "[error] " + (e && e.message ? e.message : e));
+  } finally {
+    refreshTasks();
   }
-  refreshTasks();
 }
 
 async function refreshTasks() {
