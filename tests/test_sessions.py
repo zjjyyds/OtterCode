@@ -62,3 +62,22 @@ def test_send_multi_turn_keeps_history(monkeypatch):
     s.send("second")
     # 2 user turns + 2 assistant turns
     assert len(s.messages) == 4
+
+
+def test_session_manager_honors_env_loaded_config(monkeypatch):
+    """OTTER_LLM_BACKEND/OTTER_MODEL must flow through load_config() into the
+    session's loop client. Regression: SessionManager.create() used Config()
+    bare and nothing called load_config(), so .env settings were ignored."""
+    monkeypatch.setenv("OTTER_LLM_BACKEND", "openai")
+    monkeypatch.setenv("OTTER_MODEL", "glm-4.6")
+    from ottercode.core.config import load_config
+    from ottercode.llm.openai_compat import OpenAILLM
+    cfg = load_config()
+    assert cfg.llm_backend == "openai"
+    assert cfg.model == "glm-4.6"
+    # default_config flows from SessionManager.__init__ -> create -> build_agent
+    mgr = SessionManager(default_config=cfg)
+    sid = mgr.create()
+    s = mgr.get(sid)
+    assert isinstance(s.loop.client, OpenAILLM)
+    assert s.loop.client.model == "glm-4.6"

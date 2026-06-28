@@ -84,11 +84,12 @@ class Session:
 
 
 class SessionManager:
-    def __init__(self):
+    def __init__(self, default_config: "Config | None" = None):
         self._sessions: dict[str, Session] = {}
+        self._default_config = default_config
 
     def create(self, config: "Config | None" = None) -> str:
-        cfg = config or Config()
+        cfg = config or self._default_config or Config()
         loop, state = build_agent(cfg)
         sid = uuid.uuid4().hex[:12]
         session = Session(id=sid, loop=loop, state=state)

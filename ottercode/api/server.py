@@ -12,13 +12,13 @@ class MessageIn(BaseModel):
     content: str
 
 
-def create_app() -> FastAPI:
+def create_app(default_config=None) -> FastAPI:
     from pathlib import Path
     from fastapi.staticfiles import StaticFiles
     from fastapi.responses import FileResponse
 
     app = FastAPI(title="OtterCode API")
-    manager = SessionManager()
+    manager = SessionManager(default_config)
 
     web_dir = Path(__file__).resolve().parent.parent.parent / "web"
     if web_dir.is_dir():
@@ -67,7 +67,7 @@ def create_app() -> FastAPI:
 
 # Module-level default app for `uvicorn ottercode.api.server:app`.
 # The SessionManager lives in create_app's closure; there is no module-level
-# handle to it (a default Config is used by manager.create()).
+# handle to it. main() builds a fresh app with env-loaded config instead.
 app = create_app()
 
 
@@ -75,10 +75,17 @@ def main():
     import os
     import uvicorn
     from dotenv import load_dotenv
+    from ottercode import paths
+    from ottercode.core.config import load_config
     load_dotenv(override=True)
+    # Honor OTTER_WORKDIR / OTTER_LLM_BACKEND / OTTER_MODEL from the env.
+    # Previously main() never called paths.set_workdir() and SessionManager
+    # used the bare Config() dataclass, silently ignoring .env settings.
+    paths.set_workdir(os.getenv("OTTER_WORKDIR", "."))
+    cfg = load_config()
     host = os.getenv("OTTER_API_HOST", "127.0.0.1")
     port = int(os.getenv("OTTER_API_PORT", "8000"))
-    uvicorn.run("ottercode.api.server:app", host=host, port=port, reload=False)
+    uvicorn.run(create_app(default_config=cfg), host=host, port=port, reload=False)
 
 
 if __name__ == "__main__":
