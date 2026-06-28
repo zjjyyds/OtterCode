@@ -101,3 +101,42 @@ def test_send_emits_error_event_on_loop_failure(monkeypatch):
     assert types[-1] == "error"
     assert "done" not in types
     assert events[-1].data["message"] == "boom"
+
+
+def test_send_serializes_concurrent_calls_per_session(monkeypatch):
+    """The per-session lock must hold for the whole send so concurrent sends
+    on one session cannot interleave (correct for a local tool). Verified
+    deterministically: while a send is blocked inside the loop, the session
+    lock is held and cannot be acquired from outside."""
+    import threading
+    import time
+
+    gate = threading.Event()
+
+    class GatedClient:
+        def create(self, messages, system, tools):
+            gate.wait(timeout=5)  # hold the session lock until released
+            return _text("ok")
+
+    monkeypatch.setattr("ottercode.llm.registry.make_client",
+                        lambda c: GatedClient())
+    mgr = SessionManager()
+    sid = mgr.create(Config(llm_backend="anthropic", model="m"))
+    s = mgr.get(sid)
+
+    t = threading.Thread(target=s.send, args=("hi",))
+    t.start()
+    # Poll (up to ~2s) until the lock is observed held -- the send acquires it
+    # immediately on entry, so this is robust to slow startup.
+    held = False
+    for _ in range(200):
+        if not s._lock.acquire(blocking=False):
+            held = True
+            break
+        s._lock.release()
+        time.sleep(0.01)
+    assert held, "session lock was never held during send"
+    # Release the gated send and let it finish cleanly.
+    gate.set()
+    t.join(timeout=5)
+    assert not t.is_alive()

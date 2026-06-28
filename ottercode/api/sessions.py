@@ -1,4 +1,5 @@
 from __future__ import annotations
+import threading
 import uuid
 from dataclasses import dataclass, field
 from ottercode.core.config import Config
@@ -56,6 +57,7 @@ class Session:
     state: dict
     messages: list = field(default_factory=list)
     queue: EventQueue = field(default_factory=EventQueue)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def send(self, user_text: str) -> list:
         """Append the user turn, run the loop, return all streamed events.
@@ -72,23 +74,28 @@ class Session:
         On loop failure an 'error' event is emitted and the stream ends there
         (no 'done'), so an exception after a 200 has been sent surfaces as a
         clean error event instead of a silently truncated stream.
+
+        The whole send is serialized per session via _lock (correct for a
+        local tool: the events drain all-at-once into the queue under the
+        lock, so concurrent sends on one session cannot interleave).
         """
-        self.messages.append({"role": "user", "content": user_text})
-        start = len(self.messages)  # turns appended during THIS send
-        try:
-            self.loop.run(self.messages)
-            for msg in self.messages[start:]:
-                if msg.get("role") == "assistant":
-                    self.queue.put(Event("assistant", _extract_assistant_from_msg(msg)))
-                elif msg.get("role") == "user":
-                    results = _extract_tool_results_from_msg(msg)
-                    if results:
-                        self.queue.put(Event("tool_results", {"results": results}))
-        except Exception as e:
-            self.queue.put(Event("error", {"message": str(e)}))
+        with self._lock:
+            self.messages.append({"role": "user", "content": user_text})
+            start = len(self.messages)  # turns appended during THIS send
+            try:
+                self.loop.run(self.messages)
+                for msg in self.messages[start:]:
+                    if msg.get("role") == "assistant":
+                        self.queue.put(Event("assistant", _extract_assistant_from_msg(msg)))
+                    elif msg.get("role") == "user":
+                        results = _extract_tool_results_from_msg(msg)
+                        if results:
+                            self.queue.put(Event("tool_results", {"results": results}))
+            except Exception as e:
+                self.queue.put(Event("error", {"message": str(e)}))
+                return self.queue.drain()
+            self.queue.put(Event("done", {}))
             return self.queue.drain()
-        self.queue.put(Event("done", {}))
-        return self.queue.drain()
 
 
 class SessionManager:
