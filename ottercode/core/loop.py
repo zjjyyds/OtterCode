@@ -1,4 +1,5 @@
 from __future__ import annotations
+import sys
 from typing import Callable
 from ottercode.core.tools import Registry
 
@@ -25,7 +26,10 @@ class AgentLoop:
     def run(self, messages: list) -> list:
         for _ in range(self.max_turns):
             if self.pre_turn:
-                self.pre_turn(messages)
+                try:
+                    self.pre_turn(messages)
+                except Exception as e:
+                    print(f"[warn] pre_turn hook failed: {e}", file=sys.stderr)
             response = self.client.create(
                 messages, self.system, self.registry.specs())
 
@@ -34,7 +38,10 @@ class AgentLoop:
             messages.append({"role": "assistant", "content": content})
 
             if self.post_turn:
-                self.post_turn(response, messages)
+                try:
+                    self.post_turn(response, messages)
+                except Exception as e:
+                    print(f"[warn] post_turn hook failed: {e}", file=sys.stderr)
 
             if response.stop_reason != "tool_use" or not response.tool_calls:
                 return messages
