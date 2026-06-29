@@ -78,8 +78,7 @@ def build_agent(config: Config):
     if config.enable_error_recovery:
         from ottercode.errors import RecoveryState, make_llm_call_wrapper
         state["recovery"] = RecoveryState()
-        llm_call_wrapper = make_llm_call_wrapper(state["recovery"],
-                                                 primary_model=config.model)
+        llm_call_wrapper = make_llm_call_wrapper(state["recovery"])
 
     if config.enable_memory:
         from ottercode.context import memory as memory_mod

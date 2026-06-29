@@ -1,6 +1,6 @@
 from __future__ import annotations
 import pytest
-from ottercode.errors import (RecoveryState, is_prompt_too_long_error,
+from ottercode.errors import (RecoveryState, is_prompt_too_long_error, is_transient,
                               reactive_compact, make_llm_call_wrapper)
 from ottercode.llm.base import Response, Block
 
@@ -35,7 +35,7 @@ def test_reactive_compact_keeps_tail(workspace):
 
 
 def test_wrapper_retries_transient_then_succeeds(workspace):
-    client = FlakyClient(RuntimeError("transient"), 2)
+    client = FlakyClient(RuntimeError("429 rate limit exceeded"), 2)
     state = RecoveryState()
     wrapper = make_llm_call_wrapper(state, max_retries=5)
     call_fn = lambda m: client.create(m, "sys", [])
@@ -57,9 +57,33 @@ def test_wrapper_handles_prompt_too_long_via_reactive_compact(workspace):
 
 
 def test_wrapper_raises_after_exhausting_retries(workspace):
-    client = FlakyClient(RuntimeError("transient"), 99)
+    client = FlakyClient(RuntimeError("429 rate limit"), 99)
     state = RecoveryState()
     wrapper = make_llm_call_wrapper(state, max_retries=2)
     call_fn = lambda m: client.create(m, "sys", [])
     with pytest.raises(RuntimeError):
         wrapper(call_fn, [])
+
+
+def test_is_transient_classifies_errors():
+    assert is_transient(RuntimeError("429 rate limit exceeded"))
+    assert is_transient(RuntimeError("overloaded"))
+    assert is_transient(RuntimeError("request timeout"))
+    assert is_transient(RuntimeError("connection reset"))
+    assert not is_transient(RuntimeError("401 unauthorized"))
+    assert not is_transient(RuntimeError("403 forbidden"))
+    assert not is_transient(RuntimeError("400 invalid request"))
+    assert not is_transient(RuntimeError("invalid api key"))
+
+
+def test_wrapper_does_not_retry_non_transient_auth_error(workspace):
+    # A 401-style auth error is non-transient: it re-raises immediately without
+    # consuming any retries.
+    client = FlakyClient(RuntimeError("401 unauthorized"), 99)
+    state = RecoveryState()
+    wrapper = make_llm_call_wrapper(state, max_retries=5)
+    call_fn = lambda m: client.create(m, "sys", [])
+    with pytest.raises(RuntimeError):
+        wrapper(call_fn, [])
+    assert client.calls == 1            # raised on first call, never retried
+    assert state.recovery_count == 0    # no recovery attempt recorded
