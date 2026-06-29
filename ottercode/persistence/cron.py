@@ -68,6 +68,10 @@ class CronScheduler:
                 return f"Cancelled {job_id}"
             return f"Unknown job {job_id}"
 
+    def list_jobs(self) -> list:
+        with self._lock:
+            return list(self.scheduled_jobs.values())
+
     def _fire(self, job: CronJob) -> None:
         with self._lock:
             self.cron_queue.append(job)
@@ -122,7 +126,7 @@ def cron_specs(scheduler: CronScheduler) -> list[ToolSpec]:
         ToolSpec("list_crons", "List scheduled cron jobs.",
                  {"type": "object", "properties": {}},
                  lambda: ToolResult("\n".join(f"{j.id} {j.cron} {j.prompt}"
-                                              for j in scheduler.scheduled_jobs.values()) or "(none)")),
+                                              for j in scheduler.list_jobs()) or "(none)")),
         ToolSpec("cancel_cron", "Cancel a scheduled cron job.",
                  {"type": "object", "properties": {"job_id": {"type": "string"}},
                   "required": ["job_id"]},

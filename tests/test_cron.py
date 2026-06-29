@@ -53,3 +53,25 @@ def test_make_pre_turn_injects_fired_jobs(workspace):
     msgs = [{"role": "user", "content": "hi"}]
     pre(msgs)
     assert any("[Scheduled]" in str(m.get("content", "")) for m in msgs)
+
+
+def test_list_crons_safe_during_fire(workspace):
+    sched = CronScheduler()
+    job = sched.schedule("* * * * *", "x", recurring=False)
+
+    # list_jobs returns a consistent locked snapshot
+    snapshot = sched.list_jobs()
+    assert len(snapshot) == 1
+    assert snapshot[0].id == job.id
+
+    # Mimic the loop's deletion of a non-recurring job after firing
+    with sched._lock:
+        del sched.scheduled_jobs[job.id]
+
+    snapshot2 = sched.list_jobs()
+    assert snapshot2 == []
+
+    # The list_crons tool spec handler also returns a consistent result
+    specs = cron_specs(sched)
+    lc = next(s for s in specs if s.name == "list_crons")
+    assert "(none)" in lc.handler().content
