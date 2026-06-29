@@ -45,6 +45,30 @@ def test_mcp_tool_registered_when_enabled(monkeypatch, workspace):
     assert "connect_mcp" in names
 
 
+def test_mcp_connect_then_dispatch_via_loop(monkeypatch, workspace):
+    # Live path: dispatching connect_mcp assembles the mock server's tools into
+    # the live registry, so a subsequent mcp__docs__search dispatch returns the
+    # mock result.
+    monkeypatch.setattr("ottercode.llm.registry.make_client",
+                        lambda c: ScriptedClient([
+                            _tool("connect_mcp", {"server": "docs"}, tid="t1"),
+                            _tool("mcp__docs__search", {"query": "python"}, tid="t2"),
+                            _text("done")]))
+    cfg = Config(llm_backend="anthropic", model="m", enable_mcp=True,
+                 enable_planning=False, enable_persistence=False,
+                 enable_team=False, enable_compact=False)
+    loop, state = build_agent(cfg)
+    msgs = [{"role": "user", "content": "search docs"}]
+    loop.run(msgs)
+    contents = []
+    for m in msgs:
+        if m["role"] == "user" and isinstance(m["content"], list):
+            for item in m["content"]:
+                if isinstance(item, dict) and item.get("type") == "tool_result":
+                    contents.append(item["content"])
+    assert "docs results for python" in contents
+
+
 def test_cron_tools_registered_when_enabled(monkeypatch, workspace):
     monkeypatch.setattr("ottercode.llm.registry.make_client",
                         lambda c: ScriptedClient([_text("hi")]))

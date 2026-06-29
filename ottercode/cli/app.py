@@ -99,7 +99,7 @@ def build_agent(config: Config):
         from ottercode.mcp import MCPRegistry, mcp_connect_spec
         mcp_reg = MCPRegistry()
         state["mcp"] = mcp_reg
-        registry.register(mcp_connect_spec(mcp_reg))
+        registry.register(mcp_connect_spec(mcp_reg, registry))
 
     if config.enable_system_prompt:
         from ottercode.context.prompt import get_system_prompt, update_context

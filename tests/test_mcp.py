@@ -37,12 +37,28 @@ def test_assemble_into_registers_prefixed_tools():
 
 def test_connect_mcp_tool_connects_mock_server():
     mcp_reg = MCPRegistry()
-    spec = mcp_connect_spec(mcp_reg)
+    reg = Registry()
+    spec = mcp_connect_spec(mcp_reg, reg)
     out = spec.handler(server="docs")
     assert "docs" in out.lower() or "connect" in out.lower()
     assert "docs" in mcp_reg.clients
-    # the mock server's tool is now registered
-    reg = Registry()
-    mcp_reg.assemble_into(reg)
+    # connecting assembled the mock server's tools into the live registry
     names = {s["name"] for s in reg.specs()}
     assert any(n.startswith("mcp__docs__") for n in names)
+
+
+def test_connect_mcp_dispatches_assembled_tool():
+    # End-to-end: dispatching connect_mcp must place an mcp__docs__search tool
+    # in the live registry, and dispatching that tool returns the mock result.
+    mcp_reg = MCPRegistry()
+    reg = Registry()
+    reg.register(mcp_connect_spec(mcp_reg, reg))
+    # the agent calls connect_mcp
+    result = reg.dispatch("connect_mcp", {"server": "docs"})
+    assert "docs" in result.content.lower()
+    # the prefixed tool is now live and callable
+    names = {s["name"] for s in reg.specs()}
+    assert "mcp__docs__search" in names
+    search_result = reg.dispatch("mcp__docs__search", {"query": "python"})
+    assert search_result.content == "docs results for python"
+    assert search_result.is_error is False

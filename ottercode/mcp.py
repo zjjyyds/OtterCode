@@ -69,12 +69,17 @@ class MCPRegistry:
         return count
 
 
-def mcp_connect_spec(mcp_registry: MCPRegistry) -> ToolSpec:
+def mcp_connect_spec(mcp_registry: MCPRegistry, registry) -> ToolSpec:
     def connect_mcp(server: str) -> str:
         if server not in MOCK_SERVERS:
             return f"Unknown MCP server: {server}"
         tool_defs, handlers = MOCK_SERVERS[server]
-        return mcp_registry.connect(server, tool_defs, handlers)
+        msg = mcp_registry.connect(server, tool_defs, handlers)
+        # Re-assemble connected MCP tools into the live registry so they become
+        # immediately callable by the agent loop (idempotent: re-registering a
+        # prefixed name just overwrites the prior spec).
+        mcp_registry.assemble_into(registry)
+        return msg
     return ToolSpec("connect_mcp", "Connect to an MCP server and load its tools.",
                     {"type": "object", "properties": {"server": {"type": "string"}},
                      "required": ["server"]},
