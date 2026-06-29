@@ -31,3 +31,12 @@ def test_as_pre_tool_use_closure(workspace):
     hook = pc.as_pre_tool_use()
     assert hook(ToolCall(id="1", name="bash", input={"command": "rm -rf /"})) is not None
     assert hook(ToolCall(id="2", name="bash", input={"command": "ls"})) is None
+
+
+def test_deny_list_blocks_double_space_bypass(workspace):
+    # Extra whitespace runs must not bypass the deny list (e.g. "rm  -rf /").
+    pc = PermissionChecker()
+    assert pc.check("bash", {"command": "rm  -rf /"}) is not None
+    assert pc.check("bash", {"command": "sudo  rm  -rf  /"}) is not None
+    # safe commands with irregular spacing still allowed
+    assert pc.check("bash", {"command": "ls   -la"}) is None

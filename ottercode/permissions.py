@@ -19,8 +19,8 @@ RULES = [
      "check": lambda args: _escapes_workspace(args.get("path", "")),
      "message": "Path escapes workspace"},
     {"tools": ["bash"],
-     "check": lambda args: any(k in args.get("command", "") for k in
-                              [" rm -rf", " > /etc/", "chmod 777 /"]),
+     "check": lambda args: any(k in " ".join(args.get("command", "").split())
+                                for k in [" rm -rf", " > /etc/", "chmod 777 /"]),
      "message": "Destructive command"},
 ]
 
@@ -31,8 +31,11 @@ class PermissionChecker:
     def check(self, tool_name: str, args: dict) -> str | None:
         if tool_name == "bash":
             cmd = args.get("command", "")
+            # Collapse all whitespace runs to single spaces so the deny list
+            # can't be bypassed with extra spacing (e.g. "rm  -rf /").
+            normalized = " ".join(cmd.split())
             for bad in DENY_LIST:
-                if bad in cmd:
+                if bad in normalized:
                     return f"Permission denied: blocked command ({bad})"
         for rule in RULES:
             if tool_name in rule["tools"] and rule["check"](args):
