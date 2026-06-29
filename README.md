@@ -2,7 +2,7 @@
 
 A micro AI coding agent **harness** built from scratch in Python — the tooling, planning, context management, persistence, and multi-agent collaboration machinery around an LLM. Agency comes from the model; OtterCode builds the vehicle.
 
-> Phase 2 (current): CLI + FastAPI Web UI. Phase 1 (CLI, 12 core mechanisms) is complete; Phase 2 adds the HTTP layer.
+> Phase 3 (current): CLI + FastAPI with 20 mechanisms. Phases 1 (CLI, 12 core mechanisms) and 2 (FastAPI + Web UI) are complete; Phase 3 adds 8 safety/context mechanisms.
 
 ## Core architecture
 
@@ -25,8 +25,8 @@ messages[] ──> LLMClient ──> response
 | Phase | Form | Mechanisms | Status |
 |---|---|---|---|
 | **1** | CLI | 12 core mechanisms (loop, tools, planning, subagent, skills, compact, tasks, background, teams, protocols, autonomous, worktree) | ✅ done |
-| **2** | FastAPI + Web UI | same 12 mechanisms + HTTP layer | ✅ current |
-| **3** | CLI + FastAPI | full 20 mechanisms (+ permission, hooks, memory, system prompt, error recovery, cron, MCP) | planned |
+| **2** | FastAPI + Web UI | same 12 mechanisms + HTTP layer | ✅ done |
+| **3** | CLI + FastAPI | full 20 mechanisms (+ permission, hooks, memory, system prompt, error recovery, cron, MCP) | ✅ current |
 
 ## Mechanism map
 
@@ -43,6 +43,23 @@ messages[] ──> LLMClient ──> response
 | Worktree isolation | `team/worktree.py` | s18 Worktree Isolation |
 
 > Note: the background task runner (`persistence/background.py`) is implemented and unit-tested; wiring it into the live agent loop (so slow bash commands are auto-backgrounded) is planned for Phase 2.
+
+## Phase 3 mechanisms
+
+Eight additional mechanisms layer onto the same immutable loop, each gated by a `Config` flag (and the matching `OTTER_ENABLE_*` env var). **All default off** — with no flags set, behavior is identical to Phase 1/2 (zero regression). The flags are additive and independent; `build_agent` wires each into the loop only when its flag is on.
+
+| Mechanism | Flag | Module | How it attaches |
+|---|---|---|---|
+| Permission checking | `enable_permissions` | `permissions.py` | `PermissionChecker` registered as a `PreToolUse` hook on a `HookBus` — denies destructive commands and path escapes |
+| Hook bus | `enable_hooks` | `hooks.py` | `HookBus` exposes `.as_pre_tool_use()` / `.as_post_tool_use()` wired around each tool dispatch |
+| Memory | `enable_memory` | `context/memory.py` | pre-turn loads relevant memories, post-turn extracts/consolidates durable memories |
+| System prompt assembly | `enable_system_prompt` | `context/prompt.py` | replaces the static system string with `get_system_prompt` over the live tool catalog + memories |
+| Error recovery | `enable_error_recovery` | `errors.py` | `llm_call_wrapper` retries with reactive compaction and model fallback on context-length errors |
+| Cron scheduling | `enable_cron` | `persistence/cron.py` | registers `schedule_cron`/`list_crons`/`cancel_cron` tools, a cron pre-turn, and starts the scheduler thread |
+| MCP | `enable_mcp` | `mcp.py` | registers a `connect_mcp` tool + `MCPRegistry` to load external tool servers |
+| Comprehensive wiring | (this task, s20) | `cli/app.py` | `build_agent` injects all of the above per flag; Phase 1/2 injection unchanged |
+
+`enable_permissions` implies a `HookBus`, so it works even without `enable_hooks`. The `OTTER_ENABLE_*` env vars (`OTTER_ENABLE_PERMISSIONS`, `OTTER_ENABLE_HOOKS`, `OTTER_ENABLE_MEMORY`, `OTTER_ENABLE_SYSTEM_PROMPT`, `OTTER_ENABLE_ERROR_RECOVERY`, `OTTER_ENABLE_CRON`, `OTTER_ENABLE_MCP`) all default off.
 
 ## Quick start
 

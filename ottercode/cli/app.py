@@ -60,7 +60,54 @@ def build_agent(config: Config):
         for spec in worktree_specs():
             registry.register(spec)
 
-    system = "\n\n".join(system_parts)
+    # --- Phase 3 mechanisms (gated, additive) ---
+    hook_bus = None
+    pre_tool_use = None
+    post_tool_use = None
+    llm_call_wrapper = None
+
+    if config.enable_hooks or config.enable_permissions:
+        from ottercode.hooks import HookBus
+        hook_bus = HookBus()
+        if config.enable_permissions:
+            from ottercode.permissions import PermissionChecker
+            hook_bus.register("PreToolUse", PermissionChecker().as_pre_tool_use())
+        pre_tool_use = hook_bus.as_pre_tool_use()
+        post_tool_use = hook_bus.as_post_tool_use()
+
+    if config.enable_error_recovery:
+        from ottercode.errors import RecoveryState, make_llm_call_wrapper
+        state["recovery"] = RecoveryState()
+        llm_call_wrapper = make_llm_call_wrapper(state["recovery"],
+                                                 primary_model=config.model)
+
+    if config.enable_memory:
+        from ottercode.context import memory as memory_mod
+        pre_turns.insert(0, memory_mod.make_pre_turn(client))
+        post_turns.append(memory_mod.make_post_turn(client))
+
+    if config.enable_cron:
+        from ottercode.persistence.cron import CronScheduler, cron_specs
+        sched = CronScheduler()
+        state["cron"] = sched
+        for spec in cron_specs(sched):
+            registry.register(spec)
+        pre_turns.insert(0, sched.make_pre_turn())
+        sched.start()
+
+    if config.enable_mcp:
+        from ottercode.mcp import MCPRegistry, mcp_connect_spec
+        mcp_reg = MCPRegistry()
+        state["mcp"] = mcp_reg
+        registry.register(mcp_connect_spec(mcp_reg))
+
+    if config.enable_system_prompt:
+        from ottercode.context.prompt import get_system_prompt, update_context
+        ctx = update_context({"enabled_tools": [s["name"] for s in registry.specs()],
+                              "workspace": str(workdir()), "memories": ""}, [])
+        system = get_system_prompt(ctx)
+    else:
+        system = "\n\n".join(system_parts)
 
     def pre_turn(messages):
         for fn in pre_turns:
@@ -70,7 +117,10 @@ def build_agent(config: Config):
         for fn in post_turns:
             fn(response, messages)
 
-    loop = AgentLoop(client, registry, system, pre_turn=pre_turn, post_turn=post_turn)
+    loop = AgentLoop(client, registry, system,
+                     pre_turn=pre_turn, post_turn=post_turn,
+                     pre_tool_use=pre_tool_use, post_tool_use=post_tool_use,
+                     llm_call_wrapper=llm_call_wrapper)
     return loop, state
 
 
