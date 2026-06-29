@@ -32,7 +32,10 @@ def _parse_frontmatter(text: str) -> tuple[dict, str]:
         end = text.index("\n---", 3)
     except ValueError:
         return {}, text
-    meta = yaml.safe_load(text[3:end]) or {}
+    try:
+        meta = yaml.safe_load(text[3:end]) or {}
+    except Exception:
+        return {}, text
     body = text[end + 4:].lstrip("\n")
     return (meta if isinstance(meta, dict) else {}), body
 
@@ -52,7 +55,11 @@ def list_memory_files() -> list[dict]:
 def write_memory_file(name: str, mem_type: str, description: str, body: str) -> Path:
     slug = _slug(name)
     path = _memory_dir() / f"{slug}.md"
-    front = f"---\nname: {name}\ndescription: {description}\ntype: {mem_type}\n---\n"
+    front = ("---\n"
+             f"name: {yaml.safe_dump(name, default_style='\"').strip()}\n"
+             f"description: {yaml.safe_dump(description, default_style='\"').strip()}\n"
+             f"type: {yaml.safe_dump(mem_type, default_style='\"').strip()}\n"
+             "---\n")
     path.write_text(front + body + "\n", encoding="utf-8")
     _rebuild_index()
     return path

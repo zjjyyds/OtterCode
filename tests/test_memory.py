@@ -50,3 +50,24 @@ def test_make_pre_turn_prepends_memories(workspace):
     msgs = [{"role": "user", "content": "help"}]
     pre(msgs)
     assert "<relevant_memories>" in msgs[-1]["content"]
+
+
+def test_memory_survives_malformed_frontmatter(workspace):
+    from pathlib import Path
+    from ottercode.paths import workdir
+
+    # 1. Write a memory with a newline in description (triggers invalid YAML without quoting)
+    mem.write_memory_file("multi", "user", "likes Go.\nAlso Rust.", "body text")
+    entries = mem.list_memory_files()
+    assert isinstance(entries, list)
+    assert entries[0]["description"] == "likes Go.\nAlso Rust."
+    idx = mem.read_memory_index()
+    assert "multi" in idx
+    body = mem.read_memory_file("multi")
+    assert "body text" in body
+
+    # 2. Manually write a file with truly broken YAML frontmatter
+    bad = workdir() / ".memory" / "bad.md"
+    bad.write_text("---\nname: [unterminated\n---\nbody", encoding="utf-8")
+    entries = mem.list_memory_files()
+    assert isinstance(entries, list)
