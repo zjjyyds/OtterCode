@@ -54,7 +54,7 @@ Eight additional mechanisms layer onto the same immutable loop, each gated by a 
 | Hook bus | `enable_hooks` | `hooks.py` | `HookBus` exposes `.as_pre_tool_use()` / `.as_post_tool_use()` wired around each tool dispatch |
 | Memory | `enable_memory` | `context/memory.py` | pre-turn loads relevant memories, post-turn extracts/consolidates durable memories |
 | System prompt assembly | `enable_system_prompt` | `context/prompt.py` | replaces the static system string with `get_system_prompt` over the live tool catalog + memories |
-| Error recovery | `enable_error_recovery` | `errors.py` | `llm_call_wrapper` retries with reactive compaction and model fallback on context-length errors |
+| Error recovery | `enable_error_recovery` | `errors.py` | `llm_call_wrapper` retries transient errors with reactive compaction on context-length errors |
 | Cron scheduling | `enable_cron` | `persistence/cron.py` | registers `schedule_cron`/`list_crons`/`cancel_cron` tools, a cron pre-turn, and starts the scheduler thread |
 | MCP | `enable_mcp` | `mcp.py` | registers a `connect_mcp` tool + `MCPRegistry` to load external tool servers |
 | Comprehensive wiring | (this task, s20) | `cli/app.py` | `build_agent` injects all of the above per flag; Phase 1/2 injection unchanged |
