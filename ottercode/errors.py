@@ -2,10 +2,6 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 
-PROMPT_TOO_LONG_MARKERS = ("prompt", "too long", "context_length_exceeded",
-                            "context window", "maximum context")
-
-
 @dataclass
 class RecoveryState:
     has_escalated: bool = False
