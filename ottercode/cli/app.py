@@ -105,6 +105,10 @@ def build_agent(config: Config):
         from ottercode.context.prompt import get_system_prompt, update_context
         ctx = update_context({"enabled_tools": [s["name"] for s in registry.specs()],
                               "workspace": str(workdir()), "memories": ""}, [])
+        # Fold the accumulated system_parts (skills catalog, "use todo_write to
+        # plan", etc.) into the assembled prompt so enabling the system-prompt
+        # assembler doesn't discard the planning/skills context.
+        ctx["extra"] = "\n\n".join(system_parts)
         system = get_system_prompt(ctx)
     else:
         system = "\n\n".join(system_parts)

@@ -15,6 +15,9 @@ def assemble_system_prompt(context: dict) -> str:
     memories = context.get("memories", "")
     if memories:
         parts.append(f"Relevant memories:\n{memories}")
+    extra = context.get("extra", "")
+    if extra:
+        parts.append(extra)
     return "\n\n".join(parts)
 
 

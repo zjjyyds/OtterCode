@@ -88,3 +88,15 @@ def test_phase12_still_works_with_no_phase3_flags(monkeypatch, workspace):
     msgs = [{"role": "user", "content": "write a.txt"}]
     loop.run(msgs)
     assert (workspace / "a.txt").read_text() == "x"
+
+
+def test_system_prompt_preserves_planning_context(monkeypatch, workspace):
+    # Enabling enable_system_prompt must not discard the planning/skills context
+    # accumulated in system_parts (e.g. the "use todo_write to plan" guidance).
+    monkeypatch.setattr("ottercode.llm.registry.make_client",
+                        lambda c: ScriptedClient([_text("hi")]))
+    cfg = Config(llm_backend="anthropic", model="m",
+                 enable_system_prompt=True, enable_planning=True,
+                 enable_persistence=False, enable_team=False, enable_compact=False)
+    loop, state = build_agent(cfg)
+    assert "todo_write" in loop.system

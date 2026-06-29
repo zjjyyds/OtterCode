@@ -34,3 +34,20 @@ def test_update_context_derives_workspace(workspace):
     assert out["workspace"] == str(workspace)
     assert isinstance(out["enabled_tools"], list)
     assert "memories" in out
+
+
+def test_assemble_includes_extra_when_present(workspace):
+    ctx = {"enabled_tools": ["bash"], "workspace": str(workspace), "memories": "",
+           "extra": "Before multi-step tasks, use todo_write to plan."}
+    prompt = assemble_system_prompt(ctx)
+    assert "todo_write" in prompt
+    # extra is appended after the base segments
+    assert "Available tools: bash" in prompt
+
+
+def test_assemble_omits_extra_when_empty(workspace):
+    base = {"enabled_tools": ["bash"], "workspace": str(workspace), "memories": ""}
+    prompt_without = assemble_system_prompt(dict(base))
+    base["extra"] = ""
+    prompt_with_empty = assemble_system_prompt(base)
+    assert prompt_with_empty == prompt_without
