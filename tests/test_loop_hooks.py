@@ -94,3 +94,40 @@ def test_no_hooks_is_byte_identical_to_phase12(workspace):
     loop.run(msgs)
     assert seen == ["ls"]
     assert msgs[-1]["role"] == "assistant"
+
+
+def test_pre_tool_use_raising_continues_to_dispatch(workspace):
+    # A raising pre_tool_use is treated as "no denial" — the loop proceeds to
+    # dispatch the tool and finishes the run rather than crashing.
+    seen = []
+    def handler(command):
+        seen.append(command)
+        return ToolResult("ran " + command)
+    reg = Registry()
+    reg.register(ToolSpec("bash", "b", {"type": "object"}, handler))
+    def pre_tool_use(tc):
+        raise RuntimeError("pre_tool_use boom")
+    client = ScriptedClient([_tool("bash", {"command": "ls"}), _text("done")])
+    loop = AgentLoop(client, reg, "sys", pre_tool_use=pre_tool_use)
+    loop.run([{"role": "user", "content": "ls"}])
+    # dispatch ran despite the raising pre_tool_use
+    assert seen == ["ls"]
+
+
+def test_llm_call_wrapper_raising_falls_back_to_direct_call(workspace):
+    # A raising llm_call_wrapper degrades gracefully: the loop falls back to
+    # calling the LLM client directly instead of crashing.
+    calls = []
+    class TrackedClient:
+        def create(self, messages, system, tools):
+            calls.append("create")
+            return _text("hi")
+    client = TrackedClient()
+    def llm_call_wrapper(call_fn, messages):
+        raise RuntimeError("wrapper boom")
+    loop = AgentLoop(client, Registry(), "sys", llm_call_wrapper=llm_call_wrapper)
+    msgs = [{"role": "user", "content": "x"}]
+    loop.run(msgs)
+    # fallback path invoked the client directly
+    assert calls == ["create"]
+    assert msgs[-1]["role"] == "assistant"

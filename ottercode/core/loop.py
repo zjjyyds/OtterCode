@@ -42,7 +42,11 @@ class AgentLoop:
                 return self.client.create(msgs, self.system, self.registry.specs())
 
             if self.llm_call_wrapper:
-                response = self.llm_call_wrapper(call_fn, messages)
+                try:
+                    response = self.llm_call_wrapper(call_fn, messages)
+                except Exception as e:
+                    print(f"[warn] llm_call_wrapper hook failed: {e}", file=sys.stderr)
+                    response = call_fn(messages)
             else:
                 response = call_fn(messages)
 
@@ -60,13 +64,22 @@ class AgentLoop:
 
             results = []
             for tc in response.tool_calls:
-                denied = self.pre_tool_use(tc) if self.pre_tool_use else None
+                denied = None
+                if self.pre_tool_use:
+                    try:
+                        denied = self.pre_tool_use(tc)
+                    except Exception as e:
+                        print(f"[warn] pre_tool_use hook failed: {e}", file=sys.stderr)
+                        denied = None
                 if denied is not None:
                     result = ToolResult(denied, is_error=True)
                 else:
                     result = self.registry.dispatch(tc.name, tc.input)
                 if self.post_tool_use:
-                    self.post_tool_use(tc, result)
+                    try:
+                        self.post_tool_use(tc, result)
+                    except Exception as e:
+                        print(f"[warn] post_tool_use hook failed: {e}", file=sys.stderr)
                 results.append({"type": "tool_result",
                                 "tool_use_id": tc.id,
                                 "content": result.content,
